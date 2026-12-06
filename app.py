@@ -1,4 +1,4 @@
-
+import uuid
 import streamlit as st
 import os
 import tempfile
@@ -29,6 +29,10 @@ if "documents_ready" not in st.session_state:
 
 if "rag_engine" not in st.session_state:
     st.session_state.rag_engine = None
+
+# Generate a unique session ID for each user session
+if "session_id" not in st.session_state:
+    st.session_state.session_id = str(uuid.uuid4())
 
 
 # File upload section
@@ -93,16 +97,39 @@ if st.button("Process Documents"):
 
                 else:
 
-                    # Create a fresh vector database
-                    manager = VectorStoreManager()
+                    # Create a unique database directory for this processing run
+                    db_path = os.path.join(
+                        tempfile.gettempdir(),
+                        "ai_file_analyser",
+                        st.session_state.session_id,
+                        str(uuid.uuid4())
+                    )
+
+                    manager = VectorStoreManager(
+                        persist_directory=db_path
+                    )
 
                     manager.create_vector_store(
                         documents=all_documents,
                         reset=True
                     )
 
-                    # Initialize RAG engine
-                    st.session_state.rag_engine = RAGEngine()
+                    # Get Groq API key from Streamlit Secrets
+                    try:
+                        groq_api_key = st.secrets["GROQ_API_KEY"]
+                    except Exception:
+                        groq_api_key = os.getenv("GROQ_API_KEY")
+
+                    if not groq_api_key:
+                        raise ValueError("GROQ_API_KEY is not configured.")
+
+                    # Pass the SAME manager to RAGEngine
+                    st.session_state.rag_engine = RAGEngine(
+                        vector_manager=manager,
+                        api_key=groq_api_key
+                    )
+
+                    st.session_state.documents_ready = True
 
                     st.session_state.documents_ready = True
 

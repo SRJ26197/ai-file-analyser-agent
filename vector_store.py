@@ -1,5 +1,6 @@
 
-import shutil
+import os
+import tempfile
 
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_huggingface import HuggingFaceEmbeddings
@@ -8,16 +9,20 @@ from langchain_chroma import Chroma
 
 class VectorStoreManager:
 
-    def __init__(self, persist_directory="./chroma_db"):
+    def __init__(self, persist_directory=None):
 
-        self.persist_directory = persist_directory
+        # Use a writable temporary directory
+        self.persist_directory = persist_directory or tempfile.mkdtemp(
+            prefix="ai_file_analyser_"
+        )
 
-        # Load the local embedding model
+        os.makedirs(self.persist_directory, exist_ok=True)
+
+        # Load embedding model
         self.embeddings = HuggingFaceEmbeddings(
             model_name="sentence-transformers/all-MiniLM-L6-v2"
         )
 
-        # Configure the text splitter
         self.text_splitter = RecursiveCharacterTextSplitter(
             chunk_size=700,
             chunk_overlap=150,
@@ -31,19 +36,15 @@ class VectorStoreManager:
         if not documents:
             raise ValueError("No documents provided.")
 
-        # Split documents into chunks
         chunks = self.text_splitter.split_documents(documents)
 
         print("Total chunks created:", len(chunks))
 
-        # Remove old database when starting a fresh collection
-        if reset:
-            shutil.rmtree(
-                self.persist_directory,
-                ignore_errors=True
-            )
+        # Each processing run gets a fresh directory.
+        # No need to delete an existing database.
 
-        # Store chunks in ChromaDB
+        os.makedirs(self.persist_directory, exist_ok=True)
+
         self.vector_store = Chroma.from_documents(
             documents=chunks,
             embedding=self.embeddings,
